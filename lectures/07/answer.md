@@ -76,8 +76,8 @@
 
 <!-- 基礎・実装・発展1・発展2の順に進め、できたところまで書いて提出します。 -->
 
-- どこまで進んだか：基礎
-- やったこと：演習（STEP 1〜6）でデプロイしたアプリについて、Lambda のログ・設計図（cognito.tf）・terraform state list・Amazon Bedrock の料金ページを自分で見て、動作・公開範囲・構成・月額試算を記録した。
+- どこまで進んだか：実装
+- やったこと：演習（STEP 1〜6）でデプロイしたアプリについて、Lambda のログ・設計図（cognito.tf）・terraform state list・Amazon Bedrock の料金ページを自分で見て、動作・公開範囲・構成・月額試算を記録した。実装では、index.py の maxTokens を 512 から 1024 に変え、plan で差分を読んでから apply し、同じ質問で前後を比べた後、元に戻した。
 - 基礎の記録（動作・公開範囲・構成・月額試算。実装・発展1・発展2 は下の欄に書きます）：
   - 動作：2026/12/05 14:42（日本時間） モデル:us.amazon.nova-lite-v1:0 
     "inputTokens": 13, "outputTokens": 512, "totalTokens": 525 Duration: 5838.25 ms
@@ -101,18 +101,24 @@
     - 計算：入力 20,000 × 13 ＝ 260,000 トークン（100万の 0.26 倍）× 0.06 ＝ 0.0156 ドル。出力 20,000 × 512 ＝ 10,240,000 トークン（100万の 10.24 倍）× 0.24 ＝ 2.4576 ドル。合計 2.4732 ドル。
     - 含めていない物：Lambda・API Gateway・CloudFront・S3・CloudWatch Logs の料金と、無料利用枠。
 - AI ツールを使った箇所と、自分で確かめた範囲：
-  - AI を使った箇所：Claude に、手順の案内（打つコマンドの提示）、ログと料金表の読み方の説明、answer.md への書き込みと字下げの修正、基礎の記録の文案を手伝ってもらった。料金ページの Ask AWS（AI チャット）に、Nova Lite の単価を質問した。
-  - 自分で確かめた範囲：コマンドは全部自分で実行し、結果（plan と apply の 36、401、Lambda のログ、state list の 36）を自分の画面で確かめた。サインアップの設定は cognito.tf の行を表示して確かめた。単価は Ask AWS の答えを料金ページの表（Standard Tier の Amazon Nova Lite の行）で確かめた。月額は自分で電卓で計算した。
+  - AI を使った箇所：Claude に、手順の案内（打つコマンドの提示）、ログと料金表の読み方の説明、answer.md への書き込みと字下げの修正、基礎の記録の文案を手伝ってもらった。料金ページの Ask AWS（AI チャット）に、Nova Lite の単価を質問した。実装では、変える所の候補の整理、コマンドの提示、記録の文案を Claude に手伝ってもらった。
+  - 自分で確かめた範囲：コマンドは全部自分で実行し、結果（plan と apply の 36、401、Lambda のログ、state list の 36）を自分の画面で確かめた。サインアップの設定は cognito.tf の行を表示して確かめた。単価は Ask AWS の答えを料金ページの表（Standard Tier の Amazon Nova Lite の行）で確かめた。月額は自分で電卓で計算した。実装のコマンドも全部自分で実行し、git diff・plan の差分・apply の結果・返事の終わり方・ログの数字を自分の画面で確かめた。
 - 気づき・疑問：思っていたより、費用は安いと感じたが、使用する人数が増えると多くなるので、費用の上限が決められないとサービス開始は難しいと思いました。
 
 ### 実装 の記録
 
 <!-- 実装まで進んだら書きます。 -->
 
-- 変更したところと理由：
+- 変更したところと理由：`simplechat/lambda/index.py` の `maxTokens`（返事の長さの上限）を 512 から 1024 に変えた。演習で返事が「### まとめ」の見出しで切れ、ログが `stopReason: max_tokens`・出力 512 だったので、上限を上げると最後まで出るかを確かめるため。
 - plan の差分（最後の行と、変わるリソース）：
-- 変更の前後の結果（同じ質問での違い）：
-- 戻し方と、戻した結果：
+  - 最後の行：`Plan: 0 to add, 1 to change, 0 to destroy.`
+  - 変わるリソース：`aws_lambda_function.chat`（`will be updated in-place`）。差分は `source_code_hash` の1行（`"97za2F2JQ5p2DkQFhVZZKgsRebHPG5rElraaqnXIPoM=" -> "4SHGGW3bfHtKB04mdg/PKizWKRLQiY0dh0X0jgaPJlg="`）。削除や作り直しは無し。
+  - apply の結果：`Apply complete! Resources: 0 added, 1 changed, 0 destroyed.`
+- 変更の前後の結果（同じ質問での違い）：質問は「Qwen4の新しいモデルはどのくらい優秀ですか？」。前は最初の質問として、後は会話をクリアしてから送った。入力はどちらも 13 トークン。
+  - 前（上限 512）：出力 512 トークン、`stopReason` は `max_tokens`。返事は「### まとめ」の見出しで切れた。
+  - 後（上限 1024）：出力 526 トークン、`stopReason` は `end_turn`。返事は最後の文まで出た。
+  - 参考：会話をクリアせずに同じ質問を送った時は、入力が 543 トークンになった（前の質問と返事が入力に含まれたと考えられる）。この時の出力は 609 トークン、`stopReason` は `end_turn`。
+- 戻し方と、戻した結果：`git restore simplechat/lambda/index.py` で 512 に戻し、plan で確かめてから apply した。plan は `Plan: 0 to add, 1 to change, 0 to destroy.` で、`source_code_hash` は `"4SHGGW3bfHtKB04mdg/PKizWKRLQiY0dh0X0jgaPJlg=" -> "97za2F2JQ5p2DkQFhVZZKgsRebHPG5rElraaqnXIPoM="` と、演習の時の値に戻った。apply は `Apply complete! Resources: 0 added, 1 changed, 0 destroyed.`
 
 ### 発展1 の記録
 
